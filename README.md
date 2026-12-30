@@ -45,8 +45,8 @@ Target board: **STM32F429I-DISC1**
 - [x] Serial output over the on-board ST-LINK
 - [x] Display and touchscreen checked with ST's board example
 - [x] SDRAM, CCM and cycle counter checks
-- [x] Display drivers and chessboard rendering
-- [ ] Piece rendering and touch input
+- [x] Display drivers, chessboard and piece rendering
+- [ ] Touch input
 - [ ] Model training and export
 - [ ] Float32 reference engine in C
 - [ ] int8 quantization

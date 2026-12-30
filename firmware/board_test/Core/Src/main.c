@@ -72,6 +72,26 @@ void draw_square(uint32_t col, uint32_t row, uint32_t color) {
   }
 }
 
+void draw_piece(uint32_t col, uint32_t row, char piece, uint32_t color) {
+  uint32_t left = col*30 ;   // the dot where this square starts, going across
+  uint32_t top  = row*30 ;   // the dot where this square starts, going down
+
+  BSP_LCD_SetBackColor(BSP_LCD_ReadPixel(left, top)); // copy the square's colour
+  BSP_LCD_SetTextColor(color);
+  BSP_LCD_DisplayChar(left + 6, top + 6, piece);      // nudge it to the middle
+}
+
+char board[8][9] = {
+  "rnbqkbnr",
+  "pppppppp",
+  "........",
+  "........",
+  "........",
+  "........",
+  "PPPPPPPP",
+  "RNBQKBNR",
+};
+
 /* USER CODE END 0 */
 
 /**
@@ -138,20 +158,28 @@ int main(void)
     for (uint32_t j=0; j < 8; j++){
       if (i%2 == 0){
         if (j%2 == 0)
-          draw_square(i, j, LCD_COLOR_WHITE);
+          draw_square(i, j, 0xFF8CA2B5);
         else
-          draw_square(i, j, LCD_COLOR_DARKGREEN);
+          draw_square(i, j, 0xFF5A7288);
       }
       else{
         if (j%2 != 0)
-          draw_square(i, j, LCD_COLOR_WHITE);
+          draw_square(i, j, 0xFF8CA2B5);
         else
-          draw_square(i, j, LCD_COLOR_DARKGREEN);
+          draw_square(i, j, 0xFF5A7288);
       }
     }
   }
-
-  // draw_square(0, 0, LCD_COLOR_WHITE);
+  for (uint32_t row = 0; row < 8; row++){
+    for (uint32_t col = 0; col < 8; col++) {
+      if (board[row][col] == '.')
+        continue;
+      if (board[row][col] >= 'A' && board[row][col] <= 'Z')   // big letter: white's piece
+        draw_piece(col, row, board[row][col], LCD_COLOR_WHITE);
+      else                                                    // small letter: black's piece
+        draw_piece(col, row, board[row][col], LCD_COLOR_BLACK);
+    }
+  }
   // draw_square(1, 1, LCD_COLOR_WHITE);
   // draw_square(3, 0, LCD_COLOR_WHITE);
 
