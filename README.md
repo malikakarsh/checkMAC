@@ -46,7 +46,8 @@ Target board: **STM32F429I-DISC1**
 - [x] Display and touchscreen checked with ST's board example
 - [x] SDRAM, CCM and cycle counter checks
 - [x] Display drivers, chessboard and piece rendering
-- [ ] Touch input
+- [x] Touch input mapped to board squares
+- [ ] Touch accuracy test
 - [ ] Model training and export
 - [ ] Float32 reference engine in C
 - [ ] int8 quantization

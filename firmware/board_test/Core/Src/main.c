@@ -23,6 +23,7 @@
 /* USER CODE BEGIN Includes */
 #include <stdio.h>
 #include "stm32f429i_discovery_lcd.h"
+#include "stm32f429i_discovery_ts.h"
 
 /* USER CODE END Includes */
 
@@ -91,6 +92,23 @@ char board[8][9] = {
   "PPPPPPPP",
   "RNBQKBNR",
 };
+
+uint32_t normal_color(uint32_t col, uint32_t row) {
+  if ((col + row) % 2 == 0) return 0xFF8CA2B5;   // light square
+  return 0xFF5A7288;                             // dark square
+}
+
+void draw_cell(uint32_t col, uint32_t row, uint32_t square_color) {
+  draw_square(col, row, square_color );          // 1. paint the square
+
+  char piece = board[row][col] ;                    // 2. which piece lives here?
+  if (piece == '.') return;              //    nobody, so we're done
+
+  if (piece >= 'A' && piece <= 'Z')      // 3. put the piece back on top
+    draw_piece(col, row, piece, LCD_COLOR_WHITE);
+  else
+    draw_piece(col, row, piece, LCD_COLOR_BLACK);
+}
 
 /* USER CODE END 0 */
 
@@ -180,14 +198,22 @@ int main(void)
         draw_piece(col, row, board[row][col], LCD_COLOR_BLACK);
     }
   }
-  // draw_square(1, 1, LCD_COLOR_WHITE);
-  // draw_square(3, 0, LCD_COLOR_WHITE);
+
+  if (BSP_TS_Init(240, 320) == TS_OK){
+    printf("Touch is ready\r\n");
+  }
+  else{
+    printf("Touch did not start\r\n");
+  }
 
   /* USER CODE END 2 */
 
   /* Infinite loop */
   /* USER CODE BEGIN WHILE */
   GPIO_PinState last = GPIO_PIN_RESET;
+  uint32_t last_col = 8, last_row = 8;
+  uint32_t was_touching = 0;     // 0 = no finger a moment ago, 1 = finger was there
+
   while (1)
   {
     if (HAL_GPIO_ReadPin(GPIOA, GPIO_PIN_0) == GPIO_PIN_SET){
@@ -211,6 +237,23 @@ int main(void)
     if (HAL_UART_Receive(&huart1, &letter, 1, 5) == HAL_OK) {
         HAL_UART_Transmit(&huart1, &letter, 1, HAL_MAX_DELAY);
     }
+
+    TS_StateTypeDef touch;          // an empty form: pressed? across? down?
+    BSP_TS_GetState(&touch);        // the helper chip fills it in
+    if (touch.TouchDetected && !was_touching) {        // only a NEW press
+      uint32_t col = touch.X/30 ;
+      uint32_t row = touch.Y/30 ;
+      if (col < 8 && row < 8) {
+        printf("col %lu, row %lu: %c\r\n", (unsigned long)col, (unsigned long)row, board[row][col]);
+        if (last_col < 8)                              // was there an old one?
+          draw_cell(last_col, last_row, normal_color(last_col, last_row));
+        draw_cell(col, row, LCD_COLOR_DARKRED);
+        last_col = col;
+        last_row = row;
+      }
+      HAL_Delay(100);
+    }
+    was_touching = touch.TouchDetected;                // remember for next time
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
