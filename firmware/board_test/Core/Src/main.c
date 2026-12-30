@@ -21,6 +21,7 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
+#include <stdio.h>
 
 /* USER CODE END Includes */
 
@@ -56,6 +57,11 @@ static void MX_USART1_UART_Init(void);
 
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
+int __io_putchar(int ch) {
+    uint8_t c = ch;
+    HAL_UART_Transmit(&huart1, &c, 1, HAL_MAX_DELAY);
+    return ch;
+}
 
 /* USER CODE END 0 */
 
@@ -92,6 +98,27 @@ int main(void)
   /* USER CODE BEGIN 2 */
   char msg[] = "Hello from the chip!\r\n";
   HAL_UART_Transmit(&huart1, (uint8_t *)msg, sizeof(msg) - 1, HAL_MAX_DELAY);
+  printf("My speed: %lu ticks per second\r\n", (unsigned long)SystemCoreClock);
+  printf("My flash: %u KB\r\n", (unsigned)*(volatile uint16_t *)0x1FFF7A22);
+
+  CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk;   // allow the stopwatch
+  DWT->CTRL |= DWT_CTRL_CYCCNTENA_Msk;              // start it running
+
+  uint32_t start = DWT->CYCCNT;                     // look at it before
+  HAL_UART_Transmit(&huart1, (uint8_t *)msg, sizeof(msg) - 1, HAL_MAX_DELAY);
+  uint32_t ticks = DWT->CYCCNT - start;             // look after, and subtract
+
+  printf("That took %lu ticks\r\n", (unsigned long)ticks);
+
+  volatile uint32_t *notepad = (volatile uint32_t *)0x10000000;  // where the notepad starts
+  uint32_t lines = 64 * 1024 / 4;                                // how many lines it has
+  uint32_t broken = 0;
+
+  for (uint32_t i = 0; i < lines; i++) notepad[i] = i;           // write on every line
+  for (uint32_t i = 0; i < lines; i++)
+      if (notepad[i] != i) broken++;                             // read back and compare
+
+  printf("Broken lines: %lu\r\n", (unsigned long)broken);
 
   /* USER CODE END 2 */
 
