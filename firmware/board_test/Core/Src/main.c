@@ -24,6 +24,7 @@
 #include <stdio.h>
 #include "stm32f429i_discovery_lcd.h"
 #include "stm32f429i_discovery_ts.h"
+#include <stdlib.h>
 
 /* USER CODE END Includes */
 
@@ -213,6 +214,10 @@ int main(void)
   GPIO_PinState last = GPIO_PIN_RESET;
   uint32_t last_col = 8, last_row = 8;
   uint32_t was_touching = 0;     // 0 = no finger a moment ago, 1 = finger was there
+  uint32_t target_col = rand() % 8;
+  uint32_t target_row = rand() % 8 ;
+  draw_cell(target_col, target_row, LCD_COLOR_ORANGE);
+  uint32_t taps = 0, hits = 0;
 
   while (1)
   {
@@ -243,13 +248,23 @@ int main(void)
     if (touch.TouchDetected && !was_touching) {        // only a NEW press
       uint32_t col = touch.X/30 ;
       uint32_t row = touch.Y/30 ;
+      taps++;                                  // one more tap
+      if ( col == target_col && row == target_row )                              // did we hit the orange square?
+        hits++;
+      printf("%lu hits out of %lu | target %lu,%lu | touched %d,%d\r\n",
+             (unsigned long)hits, (unsigned long)taps,
+             (unsigned long)target_col, (unsigned long)target_row, touch.X, touch.Y);
       if (col < 8 && row < 8) {
         printf("col %lu, row %lu: %c\r\n", (unsigned long)col, (unsigned long)row, board[row][col]);
+        draw_cell(target_col, target_row, normal_color(target_col, target_row));
         if (last_col < 8)                              // was there an old one?
           draw_cell(last_col, last_row, normal_color(last_col, last_row));
         draw_cell(col, row, LCD_COLOR_DARKRED);
         last_col = col;
         last_row = row;
+        target_col = rand() % 8;
+        target_row = rand() % 8;
+        draw_cell( target_col , target_row , LCD_COLOR_ORANGE);
       }
       HAL_Delay(100);
     }
