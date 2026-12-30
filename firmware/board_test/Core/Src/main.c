@@ -97,15 +97,29 @@ int main(void)
 
   /* Infinite loop */
   /* USER CODE BEGIN WHILE */
+  GPIO_PinState last = GPIO_PIN_RESET;
   while (1)
   {
     if (HAL_GPIO_ReadPin(GPIOA, GPIO_PIN_0) == GPIO_PIN_SET){
+      
       HAL_GPIO_WritePin(GPIOG, GPIO_PIN_13, GPIO_PIN_SET);
       HAL_GPIO_WritePin(GPIOG, GPIO_PIN_14, GPIO_PIN_RESET);
+
+      if (last == GPIO_PIN_RESET){
+        last = GPIO_PIN_SET;
+        char pressed[] = "Pressed!\r\n";
+        HAL_UART_Transmit(&huart1, (uint8_t *)pressed, sizeof(pressed) - 1, HAL_MAX_DELAY);
+      }
+
     }
     else{
+      last = GPIO_PIN_RESET;
       HAL_GPIO_WritePin(GPIOG, GPIO_PIN_13, GPIO_PIN_RESET);
       HAL_GPIO_WritePin(GPIOG, GPIO_PIN_14, GPIO_PIN_SET);
+    }
+    uint8_t letter;
+    if (HAL_UART_Receive(&huart1, &letter, 1, 5) == HAL_OK) {
+        HAL_UART_Transmit(&huart1, &letter, 1, HAL_MAX_DELAY);
     }
     /* USER CODE END WHILE */
 

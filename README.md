@@ -78,6 +78,41 @@ Serial output is available at 115200 baud:
 screen /dev/tty.usbmodemXXXX 115200
 ```
 
+## Serial link
+
+The board sends text to the host over a UART at 115200 baud, using 8 data bits, no parity and 1 stop bit (8N1). With the start bit, each character takes 10 bits on the wire.
+
+### Parity
+
+Parity is an optional extra bit that helps detect transmission errors. With even parity, the sender sets it so that the total number of 1s is even, and the receiver checks that count on arrival:
+
+| Character | Data bits | Number of 1s | Even parity bit |
+|---|---|---|---|
+| `A` | `01000001` | 2 | 0 |
+| `C` | `01000011` | 3 | 1 |
+
+These two characters differ by a single bit, so without parity a one-bit error could turn `A` into `C` unnoticed. With parity, the count becomes odd and the receiver can flag the error.
+
+Parity cannot identify which bit is wrong, and it misses errors that flip an even number of bits. It is disabled here because the link is a short on-board connection where errors are unlikely, and leaving it out keeps each character at 10 bits instead of 11.
+
+### Baud rate
+
+The baud rate is the number of bits sent over the wire each second. Both sides must use the same value, or the received text is garbled.
+
+**Characters per second.** Each character takes 10 bits: 1 start, 8 data and 1 stop.
+
+```text
+115,200 bits per second / 10 bits per character = 11,520 characters per second
+```
+
+**Maximum rate.** The receiver samples each bit 16 times so that it can read the value near the middle, where the signal is stable. The limit therefore depends on the clock feeding the UART, which is 90 MHz here:
+
+```text
+90,000,000 samples per second / 16 samples per bit = 5,625,000 bits per second
+```
+
+This is the limit of the microcontroller's UART at these settings. The debugger and the host may support less. 115200 is widely supported and more than enough for text output.
+
 ## Third-party code
 
 `firmware/board_test/Drivers` contains the STM32 HAL and CMSIS, distributed under their respective licenses.
