@@ -10,10 +10,16 @@ CPU     := -mcpu=cortex-m4 -mthumb -mfpu=fpv4-sp-d16 -mfloat-abi=hard
 CFLAGS  := $(CPU) -std=gnu11 -g3 -O0 -Wall -ffunction-sections -fdata-sections -MMD -MP \
            -DUSE_HAL_DRIVER -DSTM32F429xx -ICore/Inc \
            -IDrivers/STM32F4xx_HAL_Driver/Inc -IDrivers/STM32F4xx_HAL_Driver/Inc/Legacy \
-           -IDrivers/CMSIS/Device/ST/STM32F4xx/Include -IDrivers/CMSIS/Include
+           -IDrivers/CMSIS/Device/ST/STM32F4xx/Include -IDrivers/CMSIS/Include \
+           -IDrivers/BSP/STM32F429I-Discovery
+# WHY here and not in hal_conf.h: CubeMX rewrites that file, which would switch the screen drivers off.
+CFLAGS  += $(foreach m,DMA2D I2C LTDC SDRAM SPI,-DHAL_$(m)_MODULE_ENABLED)
+# WHY REVD: touch did not respond on this board with ST's default setting.
+CFLAGS  += -DUSE_STM32F429I_DISCOVERY_REVD
 LDFLAGS := $(CPU) -TSTM32F429ZITX_FLASH.ld --specs=nano.specs -Wl,--gc-sections -Wl,-Map=build/board_test.map
 
-SRCS := $(wildcard Core/Src/*.c Drivers/STM32F4xx_HAL_Driver/Src/*.c Core/Startup/*.s)
+SRCS := $(wildcard Core/Src/*.c Drivers/STM32F4xx_HAL_Driver/Src/*.c Core/Startup/*.s \
+        Drivers/BSP/STM32F429I-Discovery/*.c Drivers/BSP/Components/*/*.c)
 OBJS := $(addprefix build/,$(addsuffix .o,$(SRCS)))
 ELF  := build/board_test.elf
 

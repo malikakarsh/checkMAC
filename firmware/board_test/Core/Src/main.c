@@ -22,6 +22,7 @@
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
 #include <stdio.h>
+#include "stm32f429i_discovery_lcd.h"
 
 /* USER CODE END Includes */
 
@@ -61,6 +62,14 @@ int __io_putchar(int ch) {
     uint8_t c = ch;
     HAL_UART_Transmit(&huart1, &c, 1, HAL_MAX_DELAY);
     return ch;
+}
+
+void draw_square(uint32_t col, uint32_t row, uint32_t color) {
+  for (uint32_t i = 0; i < 30; i++) {
+    for (uint32_t j = 0; j < 30; j++) {
+      BSP_LCD_DrawPixel( col*30 + i , row*30 + j, color);
+    }
+  }
 }
 
 /* USER CODE END 0 */
@@ -119,6 +128,32 @@ int main(void)
       if (notepad[i] != i) broken++;                             // read back and compare
 
   printf("Broken lines: %lu\r\n", (unsigned long)broken);
+
+  BSP_LCD_Init();                                // wake the screen up
+  BSP_LCD_LayerDefaultInit(0, LCD_FRAME_BUFFER); // tell it where the colours are kept
+  BSP_LCD_SelectLayer(0);                        // draw on sheet 0
+  BSP_LCD_Clear(LCD_COLOR_BLACK);                // paint everything black
+
+  for (uint32_t i=0; i < 8; i++){
+    for (uint32_t j=0; j < 8; j++){
+      if (i%2 == 0){
+        if (j%2 == 0)
+          draw_square(i, j, LCD_COLOR_WHITE);
+        else
+          draw_square(i, j, LCD_COLOR_DARKGREEN);
+      }
+      else{
+        if (j%2 != 0)
+          draw_square(i, j, LCD_COLOR_WHITE);
+        else
+          draw_square(i, j, LCD_COLOR_DARKGREEN);
+      }
+    }
+  }
+
+  // draw_square(0, 0, LCD_COLOR_WHITE);
+  // draw_square(1, 1, LCD_COLOR_WHITE);
+  // draw_square(3, 0, LCD_COLOR_WHITE);
 
   /* USER CODE END 2 */
 

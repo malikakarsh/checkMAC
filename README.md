@@ -44,7 +44,9 @@ Target board: **STM32F429I-DISC1**
 - [x] Button input and LED output
 - [x] Serial output over the on-board ST-LINK
 - [x] Display and touchscreen checked with ST's board example
-- [ ] Remaining board checks (SDRAM, CCM, cycle counter)
+- [x] SDRAM, CCM and cycle counter checks
+- [x] Display drivers and chessboard rendering
+- [ ] Piece rendering and touch input
 - [ ] Model training and export
 - [ ] Float32 reference engine in C
 - [ ] int8 quantization
@@ -58,7 +60,8 @@ Target board: **STM32F429I-DISC1**
 firmware/
 └── board_test/    Board bring-up firmware
     ├── Core/      Application and startup code
-    ├── Drivers/   STM32 HAL and CMSIS
+    ├── Drivers/   STM32 HAL, CMSIS and board drivers (display, touch, SDRAM)
+    ├── Utilities/ Display fonts
     └── Makefile   Build and flash commands
 ```
 
@@ -115,4 +118,4 @@ This is the limit of the microcontroller's UART at these settings. The debugger 
 
 ## Third-party code
 
-`firmware/board_test/Drivers` contains the STM32 HAL and CMSIS, distributed under their respective licenses.
+`firmware/board_test/Drivers` and `firmware/board_test/Utilities` contain STMicroelectronics drivers and fonts, and Arm CMSIS, distributed under their respective licenses.
