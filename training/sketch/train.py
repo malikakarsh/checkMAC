@@ -1,4 +1,4 @@
-"""Train the student. Run: python training/sketch/train.py --minutes 20"""
+"""Train the image transformer. Run: python training/sketch/train.py --minutes 25"""
 import argparse
 import math
 import time
@@ -8,96 +8,96 @@ import torch
 import torch.nn.functional as F
 from PIL import Image
 
-from game import make_round
-from make_dictionary import DATA, closest_all, rebuild
-from model import START, WORDS, Student
+from build_vocab import DATA_DIR
+from model import BOS_TOKEN, VOCAB_SIZE, ImageTransformer
+from tokenizer import decode, encode, split_inputs_targets
 
-BATCH = 32
-TOP_SPEED = 6e-4     # how much the student adjusts after each round (the learning rate)
-
-
-def as_numbers(pictures, box, device):
-    """The same cut-and-match as before, done quickly for many pictures."""
-    n = len(pictures)
-    squares = torch.from_numpy(pictures.copy()).to(device).float().view(n, 24, 4, 24, 4).transpose(2, 3)
-    return closest_all(squares.reshape(-1, 16), box).view(n, -1)
+BATCH_SIZE = 32
+MAX_LR = 6e-4
+WARMUP_STEPS = 200
 
 
-def add_start(cats):
-    return torch.cat([torch.full((len(cats), 1), START, device=cats.device), cats], 1)
+def compute_loss(model, tokens):
+    """Mean next-token cross-entropy, in nats per token."""
+    bos = torch.full((len(tokens), 1), BOS_TOKEN, device=tokens.device)
+    # WHY: transpose so that the split runs along the sequence, not the batch
+    inputs, targets = split_inputs_targets(torch.cat([bos, tokens], 1).T)
+    return F.cross_entropy(model(inputs.T).reshape(-1, VOCAB_SIZE), targets.T.reshape(-1))
 
 
-def wrongness(student, cats):
-    """How surprised the student is by the right answers. Lower is better (this is the loss)."""
-    sees, answers = make_round(add_start(cats).T)   # WHY .T: make_round cuts along the list, not across cats
-    return F.cross_entropy(student(sees.T).reshape(-1, WORDS), answers.T.reshape(-1))
+@torch.no_grad()
+def evaluate(model, tokens):
+    model.eval()
+    total = sum(compute_loss(model, batch).item() * len(batch) for batch in tokens.split(50))
+    model.train()
+    return total / len(tokens)
 
 
-def test(student, cats):
-    """Wrongness on cats the student never trained on."""
-    student.eval()
-    with torch.no_grad():
-        total = sum(wrongness(student, part).item() * len(part) for part in cats.split(50))
-    student.train()
-    return total / len(cats)
-
-
-def save_drawings(student, box, device, path):
-    cats = [rebuild(c, box) for c in student.draw(8, device).cpu().numpy()]
-    sheet = np.vstack([np.hstack(cats[:4]), np.hstack(cats[4:])]).clip(0, 255).astype(np.uint8)
+def save_samples(model, codebook, path):
+    """Generate eight images and save them as a 2 x 4 contact sheet."""
+    images = [decode(tokens, codebook) for tokens in model.generate(8).cpu().numpy()]
+    sheet = np.vstack([np.hstack(images[:4]), np.hstack(images[4:])]).clip(0, 255).astype(np.uint8)
     Image.fromarray(sheet).resize((sheet.shape[1] * 3, sheet.shape[0] * 3), Image.BICUBIC).save(path)
-    student.train()
+    model.train()
+
+
+def learning_rate(step, progress):
+    """Linear warmup, then cosine decay to 5% of the maximum."""
+    warmup = min(1, (step + 1) / WARMUP_STEPS)
+    decay = 0.05 + 0.95 * 0.5 * (1 + math.cos(math.pi * progress))
+    return MAX_LR * warmup * decay
 
 
 def main():
-    args = argparse.ArgumentParser()
-    args.add_argument("--minutes", type=float, default=20)
-    args.add_argument("--check-every", type=int, default=250)
-    args.add_argument("--name", default="cats")
-    args = args.parse_args()
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--minutes", type=float, default=25)
+    parser.add_argument("--eval-interval", type=int, default=250)
+    parser.add_argument("--name", default="cats_small", help="output directory under data/afhq")
+    args = parser.parse_args()
 
     torch.manual_seed(0)
     device = "mps" if torch.backends.mps.is_available() else "cpu"
-    out = DATA / args.name
-    out.mkdir(exist_ok=True)
+    output_dir = DATA_DIR / args.name
+    output_dir.mkdir(exist_ok=True)
 
-    box = np.load(DATA / "dictionary.npy")
-    flat_box = torch.from_numpy(box.reshape(WORDS, -1)).to(device)
-    pictures = np.load(DATA / "train_pictures.npy")
-    # WHY mirrored too: a cat facing the other way is a free extra example
-    train = torch.cat([as_numbers(p, flat_box, device) for p in (pictures, pictures[:, :, ::-1])])
-    val = as_numbers(np.load(DATA / "val_pictures.npy"), flat_box, device)
+    codebook = np.load(DATA_DIR / "codebook.npy")
+    flat_codebook = torch.from_numpy(codebook.reshape(VOCAB_SIZE, -1)).to(device)
+    images = np.load(DATA_DIR / "train_images.npy")
+    # WHY: horizontal flips double the training set at no cost
+    train_tokens = torch.cat([encode(x, flat_codebook) for x in (images, images[:, :, ::-1])])
+    val_tokens = encode(np.load(DATA_DIR / "val_images.npy"), flat_codebook)
 
-    student = Student().to(device)
-    print("practice cats:", len(train), "| knobs:", sum(p.numel() for p in student.parameters()), flush=True)
-    optimizer = torch.optim.AdamW(student.parameters(), lr=TOP_SPEED, betas=(0.9, 0.95), weight_decay=0.05)
+    model = ImageTransformer().to(device)
+    n_params = sum(p.numel() for p in model.parameters())
+    print(f"training images: {len(train_tokens)} | parameters: {n_params:,}", flush=True)
+    optimizer = torch.optim.AdamW(model.parameters(), lr=MAX_LR, betas=(0.9, 0.95), weight_decay=0.05)
 
-    begin, step, best = time.time(), 0, float("inf")
+    start_time, step, best_loss = time.time(), 0, float("inf")
     while True:
-        done = (time.time() - begin) / (args.minutes * 60)
-        if step % args.check_every == 0 or done >= 1:
-            score = test(student, val)
-            print(f"step {step:6d} | {done:4.0%} | wrongness on new cats {score:.3f}", flush=True)
-            if score < best:
-                best = score
-                torch.save(student.state_dict(), out / "best.pt")
-            if step % (args.check_every * 4) == 0:
-                save_drawings(student, box, device, out / f"step_{step:06d}.png")
-        if done >= 1:
+        progress = min(1, (time.time() - start_time) / (args.minutes * 60))
+        if step % args.eval_interval == 0 or progress == 1:
+            val_loss = evaluate(model, val_tokens)
+            print(f"step {step:6d} | {progress:4.0%} | val loss {val_loss:.3f}", flush=True)
+            if val_loss < best_loss:
+                best_loss = val_loss
+                torch.save(model.state_dict(), output_dir / "best.pt")
+            if step % (args.eval_interval * 4) == 0:
+                save_samples(model, codebook, output_dir / f"step_{step:06d}.png")
+        if progress == 1:
             break
-        speed = TOP_SPEED * min(1, (step + 1) / 200) * (0.05 + 0.95 * 0.5 * (1 + math.cos(math.pi * done)))
         for group in optimizer.param_groups:
-            group["lr"] = speed
-        loss = wrongness(student, train[torch.randint(len(train), (BATCH,), device=device)])
+            group["lr"] = learning_rate(step, progress)
+        batch = train_tokens[torch.randint(len(train_tokens), (BATCH_SIZE,), device=device)]
+        loss = compute_loss(model, batch)
         optimizer.zero_grad()
         loss.backward()
-        torch.nn.utils.clip_grad_norm_(student.parameters(), 1.0)
+        torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
         optimizer.step()
         step += 1
 
-    student.load_state_dict(torch.load(out / "best.pt", weights_only=True))
-    save_drawings(student, box, device, out / "final.png")
-    print("best wrongness on new cats:", round(best, 3))
+    model.load_state_dict(torch.load(output_dir / "best.pt", weights_only=True))
+    save_samples(model, codebook, output_dir / "final.png")
+    print(f"best val loss: {best_loss:.3f}")
 
 
 if __name__ == "__main__":

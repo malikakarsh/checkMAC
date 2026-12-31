@@ -88,16 +88,16 @@ screen /dev/tty.usbmodemXXXX 115200
 
 ## Warm-up model
 
-`training/sketch` contains a small transformer that generates cat line drawings one token at a time. It exercises the next-token training pipeline (tokenization, training, validation and sampling) before the chess model, and is not deployed to the board.
+`training/sketch` contains a small transformer that generates cat line drawings one token at a time. It exercises the next-token training pipeline (tokenization, training, validation and sampling) before the chess model. It is sized to fit in the board's 2 MB flash at int8, so that it can also be the first model run on the device.
 
 | Parameter | Value |
 |---|---|
 | Image size | 96 × 96, grayscale |
 | Tokens | 4 × 4 pixel patches, 576 per image |
 | Vocabulary | 2,048 patches, learned with k-means |
-| Embedding width | 256 |
+| Embedding width | 128 |
 | Layers / heads | 6 / 4 |
-| Parameters | 5,802,240 |
+| Parameters | 1,458,304 (about 1.46 MB at int8) |
 
 ### Data
 
@@ -111,12 +111,13 @@ The `data/` directory is not tracked by git.
 Requires Python 3 with PyTorch, NumPy and Pillow.
 
 ```bash
-python training/sketch/make_pictures.py       # convert photos to line drawings
-python training/sketch/make_dictionary.py     # build the vocabulary and tokenize
-python training/sketch/train.py --minutes 30  # train and save sample drawings
+python training/sketch/prepare_images.py      # convert photos to line drawings
+python training/sketch/build_vocab.py         # learn the vocabulary and tokenize
+python training/sketch/train.py --minutes 25  # train and save sample images
+python training/sketch/test_tokenizer.py      # run the tokenizer tests
 ```
 
-Checkpoints and sample drawings are written to `data/afhq/cats`.
+Checkpoints and sample images are written to `data/afhq/cats_small`.
 
 ## Serial link
 
