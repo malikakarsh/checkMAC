@@ -6,7 +6,13 @@ The name combines *checkmate* with **MAC**, the multiply-accumulate operation at
 
 ![Cat drawings generated token by token](docs/images/generation.gif)
 
-*Output of the 1.46M-parameter warm-up model, sized for the board's 2 MB flash. Each image is generated one 4 × 4 patch at a time. Selected samples, generated on the host; on-device inference is planned.*
+*Selected samples from the 1.46M-parameter warm-up model, generated on the host one 4 × 4 patch at a time.*
+
+**Running on the board**
+
+<img src="docs/images/board_demo.gif" width="160" alt="STM32F429I-DISC1 drawing a cat on its display">
+
+*The same model on the STM32F429I-DISC1, with all inference on the microcontroller. Shown at 8× speed; one drawing takes about 65 seconds.*
 
 ## Goal
 
@@ -54,17 +60,18 @@ Target board: **STM32F429I-DISC1**
 - [x] Touch accuracy test (72 of 80 taps, 90%)
 - [x] Warm-up image model: data preparation, tokenizer and training code
 - [x] Warm-up image model: trained and evaluated
+- [x] int8 inference engine in C, checked against PyTorch
+- [x] On-device inference with the warm-up model
 - [ ] Chess model training and export
-- [ ] Float32 reference engine in C
-- [ ] int8 quantization
-- [ ] On-device inference
 - [ ] Kernel optimization and benchmarks
 - [ ] Touchscreen chess interface
 
 ## Repository layout
 
 ```text
+engine/            Portable int8 transformer inference in C
 firmware/
+├── cat_drawing/   Warm-up model demo: press the button to generate a drawing
 └── board_test/    Board bring-up firmware
     ├── Core/      Application and startup code
     ├── Drivers/   STM32 HAL, CMSIS and board drivers (display, touch, SDRAM)
@@ -86,6 +93,15 @@ make          # build
 make flash    # build and program the connected board
 ```
 
+To run the warm-up model on the board, train and export it first (see [Warm-up model](#warm-up-model)), then:
+
+```bash
+cd firmware/cat_drawing
+make flash
+```
+
+Press the blue button to generate a drawing.
+
 Serial output is available at 115200 baud:
 
 ```bash
@@ -94,7 +110,7 @@ screen /dev/tty.usbmodemXXXX 115200
 
 ## Warm-up model
 
-`training/sketch` contains a small transformer that generates cat line drawings one token at a time. It exercises the next-token training pipeline (tokenization, training, validation and sampling) before the chess model. It is sized to fit in the board's 2 MB flash at int8, so that it can also be the first model run on the device.
+`training/sketch` contains a small transformer that generates cat line drawings one token at a time. It exercises the next-token training pipeline (tokenization, training, validation and sampling) before the chess model. It fits in the board's 2 MB flash at int8 and is the first model run on the device.
 
 | Parameter | Value |
 |---|---|
@@ -125,13 +141,41 @@ Two model sizes were trained to measure the cost of fitting the flash budget. Th
 | Weights at int8 | 5.80 MB | 1.46 MB |
 | Fits in 2 MB flash | No | Yes |
 | Training time (Apple M4 Pro) | 30 min | 25 min |
+| Epochs | 16.3 | 23.1 |
 | Validation loss (nats per token) | 4.866 | **4.848** |
 
 For reference, uniform random guessing gives a loss of 7.62. The large model used a dropout of 0.2 and a separate output layer; the board model uses a dropout of 0.1 and shares its output layer with the token embedding.
 
+![Validation loss by epoch for both models](docs/images/loss_curve.png)
+
+Training and validation loss of the final board model:
+
+| Split | Images | Loss (nats per token) |
+|---|---|---|
+| Training | 2,000 (random subset) | 4.782 |
+| Validation | 500 (all) | 4.848 |
+
+The gap of 0.066 indicates little overfitting. Training loss was measured on the final checkpoint with dropout disabled; it was not recorded during training.
+
 ![Unselected samples from both models](docs/images/model_comparison.png)
 
 *Unselected samples: eight from each model.*
+
+### On-device inference
+
+The engine in `engine/` is a single portable C file with no dynamic allocation. Weights are int8 with one scale per row and are read in place from flash. Activations are quantized to int16 for the matrix products, and the KV cache is stored in external SDRAM. On the Cortex-M4 the dot products use the DSP instruction `SMLAD`.
+
+| Measurement | Value |
+|---|---|
+| Exported model, including codebook | 1,576,100 bytes |
+| Firmware size | 1.61 MB of 2 MB flash |
+| Mean inference time per token | 111 ms |
+| Slowest token | 184 ms |
+| Time per image (576 tokens) | 65 s |
+| Loss on 24 validation images, PyTorch float32 | 4.6808 |
+| Loss on 24 validation images, C engine int8 | 4.6807 |
+
+With the same random seed, the board and the host produced identical sequences of 576 tokens (one seed tested).
 
 ### Data
 
@@ -149,6 +193,8 @@ python training/sketch/prepare_images.py      # convert photos to line drawings
 python training/sketch/build_vocab.py         # learn the vocabulary and tokenize
 python training/sketch/train.py --minutes 25  # train and save sample images
 python training/sketch/test_tokenizer.py      # run the tokenizer tests
+python training/sketch/export.py              # quantize and export the model
+python training/sketch/test_engine.py         # compare the C engine with PyTorch
 ```
 
 Checkpoints and sample images are written to `data/afhq/cats_small`.
