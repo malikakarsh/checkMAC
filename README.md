@@ -62,6 +62,7 @@ Target board: **STM32F429I-DISC1**
 - [x] Warm-up image model: trained and evaluated
 - [x] int8 inference engine in C, checked against PyTorch
 - [x] On-device inference with the warm-up model
+- [x] Chess dataset: 1,000,000 games from the Lichess open database
 - [ ] Chess model training and export
 - [ ] Kernel optimization and benchmarks
 - [ ] Touchscreen chess interface
@@ -80,6 +81,7 @@ firmware/
 docs/
 └── images/        README figures
 training/
+├── chess/         Chess model data preparation
 └── sketch/        Warm-up image model (PyTorch)
 ```
 
@@ -199,6 +201,28 @@ python training/sketch/test_engine.py         # compare the C engine with PyTorc
 
 Checkpoints and sample images are written to `data/afhq/cats_small`.
 
+## Chess dataset
+
+One million rated standard games from the [Lichess open database](https://database.lichess.org), 250,000 from each month from August to November 2026.
+
+| | |
+|---|---|
+| Player rating | 1800 or higher for both players |
+| Time controls | All except bullet and ultrabullet |
+| Minimum length | 10 plies |
+| Total plies | 75,105,887 |
+| Median game length | 70 plies |
+
+Moves are converted to UCI notation, such as `e2e4`. A ply is one move by one player. Each line holds the two ratings, the result and the moves; player names are not stored.
+
+Requires `chess` and `zstandard` (`pip install chess zstandard`). Run once per month:
+
+```bash
+python training/chess/download_games.py --month 2026-11 --games 250000
+```
+
+The archive is streamed and filtered during the download. Output is written to `data/lichess/games_<month>.tsv`.
+
 ## Serial link
 
 The board sends text to the host over a UART at 115200 baud, using 8 data bits, no parity and 1 stop bit (8N1). With the start bit, each character takes 10 bits on the wire.
@@ -237,5 +261,7 @@ This is the limit of the microcontroller's UART at these settings. The debugger 
 ## Third-party code
 
 `firmware/board_test/Drivers` and `firmware/board_test/Utilities` contain STMicroelectronics drivers and fonts, and Arm CMSIS, distributed under their respective licenses.
+
+The Lichess open database is released under the Creative Commons CC0 license.
 
 The AFHQ dataset is licensed under CC BY-NC 4.0 by NAVER Corporation. The line-drawing network follows *Informative Drawings* (Chan et al., 2022).
