@@ -48,7 +48,9 @@ Target board: **STM32F429I-DISC1**
 - [x] Display drivers, chessboard and piece rendering
 - [x] Touch input mapped to board squares
 - [x] Touch accuracy test (72 of 80 taps, 90%)
-- [ ] Model training and export
+- [x] Warm-up image model: data preparation, tokenizer and training code
+- [ ] Warm-up image model: trained and evaluated
+- [ ] Chess model training and export
 - [ ] Float32 reference engine in C
 - [ ] int8 quantization
 - [ ] On-device inference
@@ -64,6 +66,8 @@ firmware/
     ├── Drivers/   STM32 HAL, CMSIS and board drivers (display, touch, SDRAM)
     ├── Utilities/ Display fonts
     └── Makefile   Build and flash commands
+training/
+└── sketch/        Warm-up image model (PyTorch)
 ```
 
 ## Building
@@ -81,6 +85,38 @@ Serial output is available at 115200 baud:
 ```bash
 screen /dev/tty.usbmodemXXXX 115200
 ```
+
+## Warm-up model
+
+`training/sketch` contains a small transformer that generates cat line drawings one token at a time. It exercises the next-token training pipeline (tokenization, training, validation and sampling) before the chess model, and is not deployed to the board.
+
+| Parameter | Value |
+|---|---|
+| Image size | 96 × 96, grayscale |
+| Tokens | 4 × 4 pixel patches, 576 per image |
+| Vocabulary | 2,048 patches, learned with k-means |
+| Embedding width | 256 |
+| Layers / heads | 6 / 4 |
+| Parameters | 5,802,240 |
+
+### Data
+
+- **Images:** the cat subset of [AFHQ](https://github.com/clovaai/stargan-v2), 5,153 training and 500 validation photos. Place them in `data/afhq/train` and `data/afhq/val`.
+- **Line-drawing weights:** `sk_model2.pth` from [lllyasviel/Annotators](https://huggingface.co/lllyasviel/Annotators), saved as `data/afhq/line_model.pth`.
+
+The `data/` directory is not tracked by git.
+
+### Usage
+
+Requires Python 3 with PyTorch, NumPy and Pillow.
+
+```bash
+python training/sketch/make_pictures.py       # convert photos to line drawings
+python training/sketch/make_dictionary.py     # build the vocabulary and tokenize
+python training/sketch/train.py --minutes 30  # train and save sample drawings
+```
+
+Checkpoints and sample drawings are written to `data/afhq/cats`.
 
 ## Serial link
 
@@ -120,3 +156,5 @@ This is the limit of the microcontroller's UART at these settings. The debugger 
 ## Third-party code
 
 `firmware/board_test/Drivers` and `firmware/board_test/Utilities` contain STMicroelectronics drivers and fonts, and Arm CMSIS, distributed under their respective licenses.
+
+The AFHQ dataset is licensed under CC BY-NC 4.0 by NAVER Corporation. The line-drawing network follows *Informative Drawings* (Chan et al., 2022).
