@@ -4,6 +4,10 @@ On-device chess AI for STM32 microcontrollers: a compact transformer model runni
 
 The name combines *checkmate* with **MAC**, the multiply-accumulate operation at the core of neural network inference.
 
+![Cat drawings generated token by token](docs/images/generation.gif)
+
+*Output of the 1.46M-parameter warm-up model, sized for the board's 2 MB flash. Each image is generated one 4 × 4 patch at a time. Selected samples, generated on the host; on-device inference is planned.*
+
 ## Goal
 
 Play a complete game of chess against a transformer running entirely on a Cortex-M4 microcontroller, with no network connection and no operating system. Moves are entered on the board's touchscreen, and the model's reply is computed on the chip.
@@ -49,7 +53,7 @@ Target board: **STM32F429I-DISC1**
 - [x] Touch input mapped to board squares
 - [x] Touch accuracy test (72 of 80 taps, 90%)
 - [x] Warm-up image model: data preparation, tokenizer and training code
-- [ ] Warm-up image model: trained and evaluated
+- [x] Warm-up image model: trained and evaluated
 - [ ] Chess model training and export
 - [ ] Float32 reference engine in C
 - [ ] int8 quantization
@@ -66,6 +70,8 @@ firmware/
     ├── Drivers/   STM32 HAL, CMSIS and board drivers (display, touch, SDRAM)
     ├── Utilities/ Display fonts
     └── Makefile   Build and flash commands
+docs/
+└── images/        README figures
 training/
 └── sketch/        Warm-up image model (PyTorch)
 ```
@@ -98,6 +104,34 @@ screen /dev/tty.usbmodemXXXX 115200
 | Embedding width | 128 |
 | Layers / heads | 6 / 4 |
 | Parameters | 1,458,304 (about 1.46 MB at int8) |
+
+### How it works
+
+![Photo, line drawing, tokens and reconstruction](docs/images/tokenization.png)
+
+1. Each photo is converted to a line drawing.
+2. The drawing is split into 576 patches, and each patch is replaced by the index of its nearest vocabulary entry.
+3. The transformer learns to predict each token from the ones before it.
+4. To generate an image, tokens are sampled one at a time and decoded back into patches.
+
+### Results
+
+Two model sizes were trained to measure the cost of fitting the flash budget. The smaller model matched the larger one, so it was selected for the board.
+
+| | Large | Board |
+|---|---|---|
+| Parameters | 5,802,240 | 1,458,304 |
+| Embedding width | 256 | 128 |
+| Weights at int8 | 5.80 MB | 1.46 MB |
+| Fits in 2 MB flash | No | Yes |
+| Training time (Apple M4 Pro) | 30 min | 25 min |
+| Validation loss (nats per token) | 4.866 | **4.848** |
+
+For reference, uniform random guessing gives a loss of 7.62. The large model used a dropout of 0.2 and a separate output layer; the board model uses a dropout of 0.1 and shares its output layer with the token embedding.
+
+![Unselected samples from both models](docs/images/model_comparison.png)
+
+*Unselected samples: eight from each model.*
 
 ### Data
 
